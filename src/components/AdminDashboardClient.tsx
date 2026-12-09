@@ -549,11 +549,6 @@ export default function AdminDashboardClient({
                   )}
                 </button>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">
-                Set <code className="rounded bg-amber-50 px-1 font-mono">ADMIN_PASSWORD</code> in{" "}
-                <code className="rounded bg-amber-50 px-1 font-mono">.env</code> (default local password:{" "}
-                <code className="rounded bg-amber-50 px-1 font-mono">ChangeMe@2026!</code>).
-              </p>
             </div>
 
             {authError && (
