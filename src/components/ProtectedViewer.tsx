@@ -308,19 +308,44 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
   const [zoom, setZoom] = useState(1);
   const [stageWidth, setStageWidth] = useState(900);
   const [securityToast, setSecurityToast] = useState<string | null>(null);
+  const [privacyShieldReason, setPrivacyShieldReason] = useState<string | null>(null);
+  const [shieldSticky, setShieldSticky] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const imageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shieldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mouseDragRef = useRef<{ x: number; y: number; active: boolean; warned: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+    warned: false,
+  });
   const itemRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const showSecurityNotice = useCallback((msg: string) => {
     setSecurityToast(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setSecurityToast(null), 2600);
+    toastTimerRef.current = setTimeout(() => setSecurityToast(null), 3200);
   }, []);
+
+  const triggerPrivacyShield = useCallback(
+    (reason: string, sticky = false) => {
+      setPrivacyShieldReason(reason);
+      setShieldSticky(sticky);
+      showSecurityNotice(reason);
+      if (shieldTimerRef.current) clearTimeout(shieldTimerRef.current);
+      if (sticky) {
+        shieldTimerRef.current = setTimeout(() => {
+          setShieldSticky(false);
+          setPrivacyShieldReason((cur) => (cur === reason ? null : cur));
+        }, 4000);
+      }
+    },
+    [showSecurityNotice]
+  );
 
   const registerItemRef = useCallback((num: number, el: HTMLDivElement | null) => {
     if (el) itemRefs.current.set(num, el);
@@ -496,21 +521,43 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
     [totalPages]
   );
 
-  // Anti-copy / anti-save / anti-print keyboard guards + arrow navigation
+  // Anti-copy, anti-print, and screenshot/capture deterrence (desktop & mobile)
   useEffect(() => {
+    const isScreenshotShortcut = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === "PrintScreen" || e.code === "PrintScreen") return true;
+      // Windows Snipping Tool (Win+Shift+S), macOS Screenshot (Cmd+Shift+3/4/5)
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && ["s", "3", "4", "5"].includes(key)) {
+        return true;
+      }
+      if (mod && key === "p") return true;
+      return false;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
+      if (isScreenshotShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerPrivacyShield(
+          "Screenshots and screen capture are restricted for protected lecture notes.",
+          true
+        );
+        return;
+      }
+
       if (
-        (mod && ["c", "x", "s", "p", "a", "u"].includes(key)) ||
+        (mod && ["c", "x", "s", "a", "u"].includes(key)) ||
         (mod && e.shiftKey && ["i", "j", "c"].includes(key)) ||
         e.key === "F12"
       ) {
         e.preventDefault();
         e.stopPropagation();
         showSecurityNotice(
-          "Copying, saving, and printing are disabled for lecture notes."
+          "Copying, saving, and inspecting are disabled for protected lecture notes."
         );
         return;
       }
@@ -524,17 +571,62 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "PrintScreen" || e.code === "PrintScreen") {
+        e.preventDefault();
+        triggerPrivacyShield(
+          "Screenshot detected. Capturing protected lecture notes is restricted.",
+          true
+        );
+      }
+    };
+
     const onBeforePrint = () => {
-      showSecurityNotice("Printing is disabled for protected lecture materials.");
+      triggerPrivacyShield(
+        "Printing and PDF export are disabled for protected lecture notes.",
+        true
+      );
+    };
+
+    const onWindowBlur = () => {
+      // Blurs content immediately when external snipping tools or other apps take focus
+      setPrivacyShieldReason((prev) =>
+        prev || "Protected view paused while window is inactive to prevent screen capture."
+      );
+    };
+
+    const onWindowFocus = () => {
+      if (!shieldSticky) {
+        setPrivacyShieldReason(null);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        setPrivacyShieldReason((prev) =>
+          prev || "Protected view paused while tab or app is in the background."
+        );
+      } else if (!shieldSticky) {
+        setPrivacyShieldReason(null);
+      }
     };
 
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("focus", onWindowFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("focus", onWindowFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [currentPage, jumpToPage, showSecurityNotice]);
+  }, [currentPage, jumpToPage, shieldSticky, showSecurityNotice, triggerPrivacyShield]);
 
   const FormatIcon =
     note?.format === "ppt"
@@ -546,15 +638,21 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
   return (
     <div
       className="h-dvh bg-[#eef3f7] text-slate-900 flex flex-col overflow-hidden select-none"
+      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
       onContextMenu={(e) => {
         e.preventDefault();
-        showSecurityNotice("Right-click & file download are disabled.");
+        showSecurityNotice(
+          "Right-click, long-press save, and copying are disabled on protected notes."
+        );
       }}
       onCopy={(e) => {
         e.preventDefault();
-        showSecurityNotice("Text copying is disabled on protected notes.");
+        showSecurityNotice("Text copying is disabled on protected lecture notes.");
       }}
-      onCut={(e) => e.preventDefault()}
+      onCut={(e) => {
+        e.preventDefault();
+        showSecurityNotice("Cutting content is disabled on protected lecture notes.");
+      }}
       onDragStart={(e) => e.preventDefault()}
     >
       {/* Shown only if user triggers browser print */}
@@ -621,7 +719,45 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
       {/* Scrollable Document Reading Stage */}
       <main
         ref={stageRef}
-        className="protected-viewer-stage flex-1 overflow-auto overscroll-contain bg-gradient-to-b from-[#eef3f7] via-[#f5f7fa] to-[#fdfaf0] touch-pan-x touch-pan-y"
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button === 0) {
+            mouseDragRef.current = {
+              x: e.clientX,
+              y: e.clientY,
+              active: true,
+              warned: false,
+            };
+          }
+        }}
+        onPointerMove={(e) => {
+          if (
+            e.pointerType === "mouse" &&
+            mouseDragRef.current.active &&
+            !mouseDragRef.current.warned
+          ) {
+            const dist = Math.hypot(
+              e.clientX - mouseDragRef.current.x,
+              e.clientY - mouseDragRef.current.y
+            );
+            if (dist > 18) {
+              mouseDragRef.current.warned = true;
+              showSecurityNotice(
+                "Text selection and copying with the mouse are disabled on protected lecture notes."
+              );
+            }
+          }
+        }}
+        onPointerUp={() => {
+          mouseDragRef.current.active = false;
+        }}
+        onDoubleClick={() => {
+          showSecurityNotice(
+            "Copying text is disabled on protected lecture notes."
+          );
+        }}
+        className={`protected-viewer-stage relative flex-1 overflow-auto overscroll-contain bg-gradient-to-b from-[#eef3f7] via-[#f5f7fa] to-[#fdfaf0] touch-pan-x touch-pan-y transition duration-150 ${
+          privacyShieldReason ? "blur-2xl opacity-15 pointer-events-none" : ""
+        }`}
       >
         {loadingText && (
           <div className="min-h-full flex items-center justify-center p-4">
@@ -721,6 +857,41 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
           </div>
         )}
       </main>
+
+      {/* Privacy Shield Overlay during Screenshot / Window Blur */}
+      {privacyShieldReason && (
+        <div
+          role="alertdialog"
+          aria-live="assertive"
+          aria-labelledby="privacy-shield-title"
+          className="protected-viewer-stage fixed inset-0 z-40 flex items-center justify-center bg-slate-900/55 backdrop-blur-xl p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-amber-200 bg-white p-6 sm:p-7 text-center shadow-2xl">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 mb-3">
+              <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h2
+              id="privacy-shield-title"
+              className="text-lg font-bold text-slate-900"
+            >
+              Protected Content Hidden
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              {privacyShieldReason}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShieldSticky(false);
+                setPrivacyShieldReason(null);
+              }}
+              className="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-amber-100 hover:bg-amber-300 hover:text-slate-950 transition"
+            >
+              Resume Reading
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Thumb-Friendly Frosted Glacier Floating Bottom Bar */}
       {!loadingText && !error && (
