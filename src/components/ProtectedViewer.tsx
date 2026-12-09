@@ -333,6 +333,9 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
 
   const triggerPrivacyShield = useCallback(
     (reason: string, sticky = false) => {
+      if (stageRef.current) {
+        stageRef.current.style.visibility = "hidden";
+      }
       setPrivacyShieldReason(reason);
       setShieldSticky(sticky);
       showSecurityNotice(reason);
@@ -340,12 +343,26 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
       if (sticky) {
         shieldTimerRef.current = setTimeout(() => {
           setShieldSticky(false);
-          setPrivacyShieldReason((cur) => (cur === reason ? null : cur));
+          setPrivacyShieldReason((cur) => {
+            if (cur === reason) {
+              if (stageRef.current) stageRef.current.style.visibility = "visible";
+              return null;
+            }
+            return cur;
+          });
         }, 4000);
       }
     },
     [showSecurityNotice]
   );
+
+  const clearPrivacyShield = useCallback(() => {
+    if (stageRef.current) {
+      stageRef.current.style.visibility = "visible";
+    }
+    setShieldSticky(false);
+    setPrivacyShieldReason(null);
+  }, []);
 
   const registerItemRef = useCallback((num: number, el: HTMLDivElement | null) => {
     if (el) itemRefs.current.set(num, el);
@@ -590,6 +607,9 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
 
     const onWindowBlur = () => {
       // Blurs content immediately when external snipping tools or other apps take focus
+      if (stageRef.current) {
+        stageRef.current.style.visibility = "hidden";
+      }
       setPrivacyShieldReason((prev) =>
         prev || "Protected view paused while window is inactive to prevent screen capture."
       );
@@ -597,17 +617,30 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
 
     const onWindowFocus = () => {
       if (!shieldSticky) {
-        setPrivacyShieldReason(null);
+        clearPrivacyShield();
       }
     };
 
     const onVisibilityChange = () => {
       if (document.hidden) {
+        if (stageRef.current) {
+          stageRef.current.style.visibility = "hidden";
+        }
         setPrivacyShieldReason((prev) =>
           prev || "Protected view paused while tab or app is in the background."
         );
       } else if (!shieldSticky) {
-        setPrivacyShieldReason(null);
+        clearPrivacyShield();
+      }
+    };
+
+    // Detect 3-finger screenshot gestures on mobile phones immediately
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 3) {
+        triggerPrivacyShield(
+          "Three-finger screenshot gesture detected. Screenshots are restricted for protected lecture notes.",
+          true
+        );
       }
     };
 
@@ -617,6 +650,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
     window.addEventListener("blur", onWindowBlur);
     window.addEventListener("focus", onWindowFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
 
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
@@ -625,8 +659,9 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
       window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("touchstart", onTouchStart, { capture: true });
     };
-  }, [currentPage, jumpToPage, shieldSticky, showSecurityNotice, triggerPrivacyShield]);
+  }, [clearPrivacyShield, currentPage, jumpToPage, shieldSticky, showSecurityNotice, triggerPrivacyShield]);
 
   const FormatIcon =
     note?.format === "ppt"
@@ -755,8 +790,8 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
             "Copying text is disabled on protected lecture notes."
           );
         }}
-        className={`protected-viewer-stage relative flex-1 overflow-auto overscroll-contain bg-gradient-to-b from-[#eef3f7] via-[#f5f7fa] to-[#fdfaf0] touch-pan-x touch-pan-y transition duration-150 ${
-          privacyShieldReason ? "blur-2xl opacity-15 pointer-events-none" : ""
+        className={`protected-viewer-stage relative flex-1 overflow-auto overscroll-contain bg-gradient-to-b from-[#eef3f7] via-[#f5f7fa] to-[#fdfaf0] touch-pan-x touch-pan-y ${
+          privacyShieldReason ? "blur-2xl opacity-0 pointer-events-none" : ""
         }`}
       >
         {loadingText && (
@@ -881,10 +916,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
             </p>
             <button
               type="button"
-              onClick={() => {
-                setShieldSticky(false);
-                setPrivacyShieldReason(null);
-              }}
+              onClick={clearPrivacyShield}
               className="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-amber-100 hover:bg-amber-300 hover:text-slate-950 transition"
             >
               Resume Reading
