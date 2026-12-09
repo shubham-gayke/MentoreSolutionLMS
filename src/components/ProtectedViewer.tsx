@@ -310,6 +310,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
   const [securityToast, setSecurityToast] = useState<string | null>(null);
   const [privacyShieldReason, setPrivacyShieldReason] = useState<string | null>(null);
   const [shieldSticky, setShieldSticky] = useState(false);
+  const [mobileAppRequired, setMobileAppRequired] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const contentWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -401,6 +402,17 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
 
     async function loadDocument() {
       try {
+        if (process.env.NEXT_PUBLIC_MOBILE_APP_ONLY === "true") {
+          const ua = navigator.userAgent || "";
+          const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+          const isOfficialApp = ua.includes("MentoreSolutionApp/");
+          if (isMobileBrowser && !isOfficialApp) {
+            setMobileAppRequired(true);
+            setLoadingText("");
+            return;
+          }
+        }
+
         setError(null);
         setLoadingText("Verifying protected session…");
         setLoadProgress(5);
@@ -902,7 +914,42 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
           </div>
         )}
 
-        {error && !loadingText && (
+        {mobileAppRequired && !loadingText && (
+          <div className="min-h-full flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-3xl border border-amber-200 bg-white/95 p-6 sm:p-7 text-center shadow-xl">
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 mb-3">
+                <Lock className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h2 className="text-lg font-bold text-slate-900 mb-2">
+                Open in Mentore Solution App
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed mb-5">
+                To prevent screenshots and protect lecture notes on phones, please view this document inside the Mentore Solution Android App.
+              </p>
+              <div className="flex flex-col gap-2.5">
+                {process.env.NEXT_PUBLIC_ANDROID_APK_URL && (
+                  <a
+                    href={process.env.NEXT_PUBLIC_ANDROID_APK_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-amber-100 hover:bg-amber-300 hover:text-slate-950 transition"
+                  >
+                    Download Android App (.apk)
+                  </a>
+                )}
+                <Link
+                  href="/"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-[#fcfbf6] px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-amber-50"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Return to Library
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {error && !loadingText && !mobileAppRequired && (
           <div className="min-h-full flex items-center justify-center p-4">
             <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white/95 p-6 text-center shadow-lg">
               <ShieldAlert
@@ -924,7 +971,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
           </div>
         )}
 
-        {!loadingText && !error && (
+        {!loadingText && !error && !mobileAppRequired && (
           <div
             ref={contentWrapperRef}
             className="w-fit min-w-full px-2.5 sm:px-6 pt-4 sm:pt-6 pb-24 space-y-4 sm:space-y-6 will-change-transform"
@@ -1016,7 +1063,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
       )}
 
       {/* Thumb-Friendly Frosted Glacier Floating Bottom Bar */}
-      {!loadingText && !error && (
+      {!loadingText && !error && !mobileAppRequired && (
         <div className="protected-viewer-stage pointer-events-none fixed inset-x-0 bottom-3 sm:bottom-5 z-30 flex justify-center px-3">
           <div className="pointer-events-auto inline-flex items-center gap-1 sm:gap-2 rounded-2xl border border-amber-200/90 bg-white/95 px-2.5 py-1.5 shadow-[0_14px_35px_-5px_rgba(15,23,42,0.18)] backdrop-blur-xl">
             {totalPages > 1 && (

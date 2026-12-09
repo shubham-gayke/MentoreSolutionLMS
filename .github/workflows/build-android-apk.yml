@@ -1,0 +1,44 @@
+name: Build Mentore Solution Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android-app/**"
+      - ".github/workflows/build-android-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build Android APK
+        working-directory: android-app
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: cp android-app/app/build/outputs/apk/debug/app-debug.apk mentore-solution-lms.apk
+
+      - name: Upload Mentore Solution APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mentore-solution-lms-apk
+          path: mentore-solution-lms.apk
+          retention-days: 90

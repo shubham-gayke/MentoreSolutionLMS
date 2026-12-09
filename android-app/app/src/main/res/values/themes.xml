@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MentoreSolution" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/glacier_bg</item>
+        <item name="android:statusBarColor">@color/glacier_bg</item>
+        <item name="android:navigationBarColor">@color/glacier_bg</item>
+        <item name="colorPrimary">@color/glacier_ink</item>
+        <item name="colorSecondary">@color/glacier_amber</item>
+    </style>
+</resources>

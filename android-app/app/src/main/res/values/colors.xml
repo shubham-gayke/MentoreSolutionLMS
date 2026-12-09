@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="glacier_bg">#FCFBF6</color>
+    <color name="glacier_surface">#FFFFFF</color>
+    <color name="glacier_amber">#F59E0B</color>
+    <color name="glacier_amber_soft">#FEF3C7</color>
+    <color name="glacier_ink">#0F172A</color>
+    <color name="glacier_muted">#475569</color>
+</resources>
