@@ -6,4 +6,10 @@
     <string name="retry_button">Retry</string>
     <string name="downloads_disabled">Downloads are disabled for protected lecture notes.</string>
     <string name="external_open_error">Could not open external link.</string>
+    <string name="update_title">Update Available (%1$s)</string>
+    <string name="update_now">Update Now</string>
+    <string name="update_later">Later</string>
+    <string name="downloading_update">Downloading App Update…</string>
+    <string name="update_download_failed">Could not download update. Please try again.</string>
+    <string name="install_permission_prompt">Please allow \"Install unknown apps\" for Mentore Solution to complete the update.</string>
 </resources>

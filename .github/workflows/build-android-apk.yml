@@ -7,6 +7,18 @@ on:
       - "android-app/**"
       - ".github/workflows/build-android-apk.yml"
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android versionCode (e.g. 2)"
+        required: false
+        default: ""
+      version_name:
+        description: "Android versionName (e.g. 1.0.1)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -37,16 +49,47 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build Android APK
+      - name: Build Signed Release or Debug APK
         working-directory: android-app
-        run: gradle assembleDebug --no-daemon
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          INPUT_VCODE: ${{ github.event.inputs.version_code }}
+          INPUT_VNAME: ${{ github.event.inputs.version_name }}
+        run: |
+          GRADLE_ARGS="--no-daemon"
+          if [ -n "$INPUT_VCODE" ]; then
+            GRADLE_ARGS="$GRADLE_ARGS -PAPP_VERSION_CODE=$INPUT_VCODE"
+          fi
+          if [ -n "$INPUT_VNAME" ]; then
+            GRADLE_ARGS="$GRADLE_ARGS -PAPP_VERSION_NAME=$INPUT_VNAME"
+          fi
 
-      - name: Prepare APK artifact
-        run: cp android-app/app/build/outputs/apk/debug/app-debug.apk mentore-solution-lms.apk
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export SIGNING_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            gradle assembleRelease $GRADLE_ARGS
+            cp app/build/outputs/apk/release/app-release.apk ../mentore-solution-lms.apk
+          else
+            gradle assembleDebug $GRADLE_ARGS
+            cp app/build/outputs/apk/debug/app-debug.apk ../mentore-solution-lms.apk
+          fi
 
-      - name: Upload Mentore Solution APK
+      - name: Upload Mentore Solution APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mentore-solution-lms-apk
           path: mentore-solution-lms.apk
           retention-days: 90
+
+      - name: Publish Public Latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: "Mentore Solution Android App (Latest)"
+          body: "Protected Android app wrapper for Mentore Solution LMS (`FLAG_SECURE` enabled)."
+          files: mentore-solution-lms.apk
+          prerelease: false
+          make_latest: true

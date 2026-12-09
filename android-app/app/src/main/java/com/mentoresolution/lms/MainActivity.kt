@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var offlineView: LinearLayout
     private lateinit var retryButton: MaterialButton
+    private lateinit var updateManager: UpdateManager
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var hasMainFrameError = false
@@ -81,6 +82,9 @@ class MainActivity : AppCompatActivity() {
         configureWebView()
         configurePullToRefresh()
         configureBackNavigation()
+
+        updateManager = UpdateManager(this)
+        updateManager.checkForUpdates()
 
         retryButton.setOnClickListener {
             hasMainFrameError = false
@@ -267,6 +271,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        updateManager.resumePendingInstallIfAllowed()
     }
 
     override fun onPause() {
@@ -275,6 +280,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        updateManager.destroy()
         webView.destroy()
         super.onDestroy()
     }
