@@ -312,11 +312,19 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
   const [shieldSticky, setShieldSticky] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const contentWrapperRef = useRef<HTMLDivElement | null>(null);
   const imageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shieldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const zoomRef = useRef(1);
+  const pinchRef = useRef({
+    active: false,
+    startDist: 1,
+    startZoom: 1,
+    pendingZoom: 1,
+  });
   const mouseDragRef = useRef<{ x: number; y: number; active: boolean; warned: boolean }>({
     x: 0,
     y: 0,
@@ -537,6 +545,85 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
     },
     [totalPages]
   );
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  // Two-finger pinch-to-zoom on mobile phones & tablets
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    const getTouchDist = (touches: TouchList) =>
+      Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY
+      );
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dist = getTouchDist(e.touches);
+        if (dist > 10) {
+          pinchRef.current = {
+            active: true,
+            startDist: dist,
+            startZoom: zoomRef.current,
+            pendingZoom: zoomRef.current,
+          };
+        }
+      } else if (e.touches.length >= 3) {
+        pinchRef.current.active = false;
+        if (contentWrapperRef.current) {
+          contentWrapperRef.current.style.transform = "";
+        }
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!pinchRef.current.active || e.touches.length !== 2) return;
+      e.preventDefault();
+      const dist = getTouchDist(e.touches);
+      const nextZoom = Math.min(
+        2.6,
+        Math.max(
+          0.75,
+          Number(((pinchRef.current.startZoom * dist) / pinchRef.current.startDist).toFixed(2))
+        )
+      );
+      pinchRef.current.pendingZoom = nextZoom;
+
+      if (contentWrapperRef.current) {
+        const liveScale = nextZoom / Math.max(0.5, zoomRef.current);
+        contentWrapperRef.current.style.transformOrigin = "center top";
+        contentWrapperRef.current.style.transform = `scale(${liveScale})`;
+      }
+    };
+
+    const finishPinch = (e: TouchEvent) => {
+      if (!pinchRef.current.active || e.touches.length >= 2) return;
+      pinchRef.current.active = false;
+      if (contentWrapperRef.current) {
+        contentWrapperRef.current.style.transform = "";
+      }
+      const committed = pinchRef.current.pendingZoom;
+      if (Math.abs(committed - zoomRef.current) >= 0.03) {
+        setZoom(committed);
+      }
+    };
+
+    stageEl.addEventListener("touchstart", handleTouchStart, { passive: true });
+    stageEl.addEventListener("touchmove", handleTouchMove, { passive: false });
+    stageEl.addEventListener("touchend", finishPinch, { passive: true });
+    stageEl.addEventListener("touchcancel", finishPinch, { passive: true });
+
+    return () => {
+      stageEl.removeEventListener("touchstart", handleTouchStart);
+      stageEl.removeEventListener("touchmove", handleTouchMove);
+      stageEl.removeEventListener("touchend", finishPinch);
+      stageEl.removeEventListener("touchcancel", finishPinch);
+    };
+  }, []);
 
   // Anti-copy, anti-print, and screenshot/capture deterrence (desktop & mobile)
   useEffect(() => {
@@ -838,7 +925,10 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
         )}
 
         {!loadingText && !error && (
-          <div className="w-fit min-w-full px-2.5 sm:px-6 pt-4 sm:pt-6 pb-24 space-y-4 sm:space-y-6">
+          <div
+            ref={contentWrapperRef}
+            className="w-fit min-w-full px-2.5 sm:px-6 pt-4 sm:pt-6 pb-24 space-y-4 sm:space-y-6 will-change-transform"
+          >
             {note?.format === "pdf" &&
               pdfDoc &&
               Array.from({ length: totalPages }, (_, idx) => (
@@ -973,7 +1063,7 @@ export default function ProtectedViewer({ noteId }: ProtectedViewerProps) {
             <button
               type="button"
               onClick={() =>
-                setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))
+                setZoom((z) => Math.min(2.6, Number((z + 0.2).toFixed(2))))
               }
               aria-label="Zoom in"
               className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-800 hover:bg-amber-50 active:bg-amber-100"
