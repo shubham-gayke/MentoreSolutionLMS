@@ -68,7 +68,7 @@ jobs:
           fi
 
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
             export SIGNING_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
             gradle assembleRelease $GRADLE_ARGS
             cp app/build/outputs/apk/release/app-release.apk ../mentore-solution-lms.apk

@@ -7,10 +7,10 @@ export async function GET() {
   await connection();
 
   const latestVersionCode = Number(
-    process.env.ANDROID_LATEST_VERSION_CODE || "1"
+    process.env.ANDROID_LATEST_VERSION_CODE || "2"
   );
   const latestVersionName =
-    process.env.ANDROID_LATEST_VERSION_NAME?.trim() || "1.0.0";
+    process.env.ANDROID_LATEST_VERSION_NAME?.trim() || "1.0.1";
   const apkUrl = process.env.ANDROID_APK_URL?.trim() || DEFAULT_APK_URL;
   const releaseNotes =
     process.env.ANDROID_RELEASE_NOTES?.trim() ||
